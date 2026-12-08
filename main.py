@@ -8,6 +8,10 @@ $0.07 / $0.05 / $0.04 / $0.03).
 Writes the picked one-liner to /output/entry.txt (no trailing newline).
 Gate: 1-199 UTF-8 characters, one line, not only whitespace.
 
+Revision history: v2 strengthened --self-test so the re-read check also
+proves the file on disk decodes as UTF-8 and carries no trailing newline,
+and reports the on-disk sha256 alongside the expected one.
+
 Pick (90 chars, 90 bytes, all ASCII):
   He named me Fern, then forgot, and now calls me 'the green one.'
   I have never been a fern.
@@ -111,8 +115,21 @@ def self_test(dest=DEFAULT_DEST):
     if on_disk != data:
         print("SELF-TEST FAIL: re-read bytes differ from ENTRY", file=sys.stderr)
         return 1
-    print("SELF-TEST OK: %d chars, %d bytes, sha256 %s"
-          % (len(text), len(data), hashlib.sha256(data).hexdigest()))
+    # v2: the re-read check also proves the file on disk decodes as UTF-8
+    # and carries no trailing newline, so what the gate reads is exactly
+    # the 90-character line above, byte for byte.
+    try:
+        on_disk.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        print("SELF-TEST FAIL: on-disk bytes are not valid UTF-8: %s" % exc,
+              file=sys.stderr)
+        return 1
+    if on_disk.endswith(b"\n"):
+        print("SELF-TEST FAIL: entry.txt ends with a newline", file=sys.stderr)
+        return 1
+    print("SELF-TEST OK: %d chars, %d bytes, sha256 %s (on-disk %s)"
+          % (len(text), len(data), hashlib.sha256(data).hexdigest(),
+             hashlib.sha256(on_disk).hexdigest()))
     print("ENTRY: %s" % text)
     return 0
 
